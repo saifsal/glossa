@@ -45,7 +45,8 @@ checkout of accumu.cc for `Caddyfile.main`.
 
 - PDF.js renders in the browser; IndexedDB remembers the last file.
 - `GET /api/define` and `GET /api/translate` proxy dictionary/MyMemory APIs
-  (selected text only; rate-limited).
+  (selected text only; rate-limited). Successful answers carry
+  `Cache-Control: public, max-age=86400`; errors are `no-store`.
 - Static assets and CSS are embedded in the binary.
 
 ## License
