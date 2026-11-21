@@ -6,13 +6,13 @@ import {
   loadLanguagesFromSelect,
   lookup,
   parseSelection,
-} from "./lookup.js?v=0.1.3";
-import { clearFile, loadFile, saveFile } from "./session.js?v=0.1.3";
+} from "./lookup.js?v=0.1.4";
+import { clearFile, loadFile, saveFile } from "./session.js?v=0.1.4";
 
 let pdfModule = null;
 
 function loadPdfModule() {
-  if (!pdfModule) pdfModule = import("./pdf-engine.js?v=0.1.3");
+  if (!pdfModule) pdfModule = import("./pdf-engine.js?v=0.1.4");
   return pdfModule;
 }
 
@@ -48,6 +48,7 @@ const SOURCE_LANGUAGE_KEY = "reader-source-language";
 const RECENT_KEY = "reader-recent-languages";
 const MODE_KEY = "reader-lookup-mode";
 const PAGE_KEY = "reader-page";
+const SCALE_KEY = "reader-scale";
 const RECENT_LIMIT = 3;
 const DEFAULT_LANGUAGE = "da";
 const DEFAULT_SOURCE_LANGUAGE = "en";
@@ -279,7 +280,7 @@ async function openFile(file) {
   }
 }
 
-async function openBuffer(buffer, name, requestedPage, id) {
+async function openBuffer(buffer, name, requestedPage, id, place = null) {
   const { openDocument, releaseDocument } = await loadPdfModule();
   if (id !== openId) return false;
   let next;
@@ -300,7 +301,12 @@ async function openBuffer(buffer, name, requestedPage, id) {
   const requested = Number(requestedPage);
   pageNumber =
     Number.isInteger(requested) && requested >= 1 && requested <= next.numPages ? requested : 1;
-  followWidth = true;
+  if (place?.scale != null) {
+    followWidth = false;
+    scale = place.scale;
+  } else {
+    followWidth = true;
+  }
   hidePop();
   document.title = name;
   empty.hidden = true;
@@ -326,10 +332,13 @@ async function restoreFile(id) {
 
   showFileStatus("Opening the last PDF…");
   try {
-    const opened = await openBuffer(saved.bytes, saved.name, savedPage(), id);
+    const opened = await openBuffer(saved.bytes, saved.name, savedPage(), id, {
+      scale: savedScale(),
+    });
     if (opened && pdf === opened) {
       persistPlace = true;
       rememberPage(pageNumber);
+      rememberScale();
     }
   } catch {
     if (id !== openId) return;
@@ -346,6 +355,19 @@ function savedPage() {
 
 function rememberPage(page) {
   if (persistPlace) store(PAGE_KEY, String(page));
+}
+
+function savedScale() {
+  const value = Number(stored(SCALE_KEY));
+  if (!Number.isFinite(value)) return null;
+  const rounded = Math.round(value * 100) / 100;
+  if (rounded < MIN_SCALE || rounded > MAX_SCALE) return null;
+  return rounded;
+}
+
+function rememberScale() {
+  if (!persistPlace || followWidth) return;
+  store(SCALE_KEY, String(scale));
 }
 
 function changePage(delta) {
@@ -377,6 +399,7 @@ function changeScale(delta) {
   const next = Math.round((scale + delta) * 100) / 100;
   followWidth = false;
   scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, next));
+  rememberScale();
   draw();
 }
 
