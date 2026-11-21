@@ -99,14 +99,7 @@ pub fn app(state: AppState) -> Router {
     ));
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
-        .route(
-            "/",
-            get(|| async {
-                render(ReaderTemplate {
-                    languages: lookup::LANGUAGES,
-                })
-            }),
-        )
+        .route("/", get(reader))
         .route("/static/{*path}", get(assets::static_asset))
         .route("/favicon.svg", get(assets::favicon))
         .nest("/api", api)
@@ -129,20 +122,29 @@ async fn security_headers(mut response: Response) -> Response {
     response
 }
 
-fn render(template: impl Template) -> Response {
+/// The reader page has no per-request data, so it is rendered once.
+static READER_HTML: LazyLock<Option<String>> = LazyLock::new(|| {
+    let template = ReaderTemplate {
+        languages: lookup::LANGUAGES,
+    };
     match template.render() {
-        Ok(body) => {
-            let body = body
-                .replace(
-                    APP_CSS_PLACEHOLDER,
-                    &format!("<style>{}</style>", assets::APP_CSS),
-                )
-                .replace(ASSET_VERSION_PLACEHOLDER, assets::ASSET_VERSION);
-            Html(body).into_response()
-        }
+        Ok(body) => Some(
+            body.replace(
+                APP_CSS_PLACEHOLDER,
+                &format!("<style>{}</style>", assets::APP_CSS),
+            )
+            .replace(ASSET_VERSION_PLACEHOLDER, assets::ASSET_VERSION),
+        ),
         Err(error) => {
             eprintln!("template render failed: {error}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            None
         }
+    }
+});
+
+async fn reader() -> Response {
+    match READER_HTML.as_deref() {
+        Some(body) => Html(body).into_response(),
+        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
