@@ -7,7 +7,8 @@ description = "Glossa — Every word, understood. A PDF reader for definitions a
 [dependencies]
 askama = { version = "0.12", default-features = false }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# native-tls → system OpenSSL (.so), ordinary dynamic link like a C binary.
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

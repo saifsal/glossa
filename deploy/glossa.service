@@ -1,6 +1,7 @@
 # Installed at /etc/systemd/system/glossa.service, mode 644, owner root:root.
 #
 # Requires: release binary at /opt/glossa/glossa (assets are embedded).
+# Dynamically linked: libssl/libcrypto (Arch: openssl).
 
 [Unit]
 Description=Glossa PDF reader

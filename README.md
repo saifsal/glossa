@@ -11,6 +11,7 @@ No npm app pipeline.
 ## Prerequisites
 
 - [mise](https://mise.jdx.dev/) (pins Rust)
+- OpenSSL (dynlinked at runtime; Arch: `pacman -S --needed openssl`, Debian: `libssl-dev` to build)
 - Optional: Node.js for `mise run check` JS syntax checks
 
 ```bash
@@ -38,9 +39,9 @@ Site: **https://glossa.accumu.cc** → Caddy → `127.0.0.1:8082`.
 `/etc/caddy/conf.d/glossa.caddy`, then validates and reloads Caddy. It does
 not rewrite the shared root Caddyfile.
 
-Prerequisites: DNS for `glossa.accumu.cc`, and the shared Caddy root already
-bootstrapped on the VPS (`mise run deploy-caddy-root` from the accumu.cc
-repo once).
+Prerequisites: DNS for `glossa.accumu.cc`, OpenSSL on the host, and the shared
+Caddy root already bootstrapped on the VPS (`mise run deploy-caddy-root` from
+the accumu.cc repo once).
 
 ## Architecture
 
@@ -48,7 +49,8 @@ repo once).
 - `GET /api/define` and `GET /api/translate` proxy dictionary/MyMemory APIs
   (selected text only; rate-limited). Successful answers carry
   `Cache-Control: public, max-age=86400`; errors are `no-store`.
-- Static assets and CSS are embedded in the binary.
+- Static assets and CSS are embedded in the binary. TLS uses system OpenSSL
+  (`libssl` / `libcrypto`) via reqwest `native-tls`.
 
 ## License
 
