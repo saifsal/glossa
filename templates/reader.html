@@ -14,15 +14,17 @@
 </head>
 <body>
   <header class="toolbar">
-    <a class="toolbar-brand" href="/" title="Glossa home">
-      <img class="toolbar-brand-symbol" src="/favicon.svg" width="26" height="26" alt="" />
-      <span>Glossa</span>
-    </a>
-    <span class="toolbar-tagline">Every word, understood.</span>
-    <label class="open">
-      Open PDF
-      <input id="file" type="file" accept="application/pdf,.pdf" hidden />
-    </label>
+    <div class="toolbar-start">
+      <a class="toolbar-brand" href="/" title="Glossa home">
+        <img class="toolbar-brand-symbol" src="/favicon.svg" width="26" height="26" alt="" />
+        <span>Glossa</span>
+      </a>
+      <span class="toolbar-tagline">Every word, understood.</span>
+      <label class="open">
+        Open PDF
+        <input id="file" type="file" accept="application/pdf,.pdf" hidden />
+      </label>
+    </div>
     <div class="pager">
       <button id="prev" type="button" disabled aria-label="Previous page">
         <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
@@ -47,10 +49,12 @@
         </svg>
       </button>
     </div>
-    <div class="zoom">
-      <button id="zoom-out" type="button" disabled aria-label="Zoom out">-</button>
-      <span id="zoom-label">100%</span>
-      <button id="zoom-in" type="button" disabled aria-label="Zoom in">+</button>
+    <div class="toolbar-end">
+      <div class="zoom">
+        <button id="zoom-out" type="button" disabled aria-label="Zoom out">-</button>
+        <span id="zoom-label">100%</span>
+        <button id="zoom-in" type="button" disabled aria-label="Zoom in">+</button>
+      </div>
     </div>
   </header>
   <main>
