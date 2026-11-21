@@ -1,5 +1,6 @@
 # Installed at /etc/caddy/conf.d/glossa.caddy, mode 644, owner root:root.
-# Root /etc/caddy/Caddyfile imports conf.d (owned by accumu.cc).
+# Root /etc/caddy/Caddyfile imports conf.d (bootstrapped from accumu.cc via
+# `mise run deploy-caddy-root`). This deploy only drops this snippet.
 
 glossa.accumu.cc {
 	tls {

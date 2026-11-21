@@ -35,11 +35,12 @@ mise install
 Site: **https://glossa.accumu.cc** → Caddy → `127.0.0.1:8082`.
 
 `mise run deploy` installs `/opt/glossa/glossa`, `glossa.service`, and
-`/etc/caddy/conf.d/glossa.caddy`. Shared Caddy root comes from
-`$ACCUMU_CC/deploy/Caddyfile.main` (default `~/accumu.cc`).
+`/etc/caddy/conf.d/glossa.caddy`, then validates and reloads Caddy. It does
+not rewrite the shared root Caddyfile.
 
-Prerequisites: DNS for `glossa.accumu.cc`, Caddy on the VPS, and a local
-checkout of accumu.cc for `Caddyfile.main`.
+Prerequisites: DNS for `glossa.accumu.cc`, and the shared Caddy root already
+bootstrapped on the VPS (`mise run deploy-caddy-root` from the accumu.cc
+repo once).
 
 ## Architecture
 

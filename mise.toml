@@ -32,32 +32,26 @@ description = "Remove build artifacts"
 run = "cargo clean"
 
 [tasks.deploy]
-description = "Build and install the binary, unit, and Caddy site on the VPS"
+description = "Build and install the binary, unit, and conf.d site on the VPS (requires Caddy root already bootstrapped)"
 depends = ["build"]
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 HOST=root@95.179.177.168
 ROOT=/opt/glossa
-ACCUMU_CC="${ACCUMU_CC:-$HOME/accumu.cc}"
-ACCUMU_DEPLOY="$ACCUMU_CC/deploy"
-if [[ ! -f "$ACCUMU_DEPLOY/Caddyfile.main" ]]; then
-  echo "missing $ACCUMU_DEPLOY/Caddyfile.main — set ACCUMU_CC" >&2
-  exit 1
-fi
 
-ssh "$HOST" "mkdir -p '$ROOT' /etc/caddy/conf.d"
+ssh "$HOST" "mkdir -p '$ROOT' /etc/caddy/conf.d
+test -f /etc/caddy/Caddyfile || { echo 'missing /etc/caddy/Caddyfile — run accumu mise run deploy-caddy-root first' >&2; exit 1; }"
 
 rsync -az --chmod=F755 target/release/glossa "$HOST:$ROOT/glossa"
 rsync -az --chmod=F644 deploy/glossa.service "$HOST:/etc/systemd/system/glossa.service"
-rsync -az --chmod=F644 "$ACCUMU_DEPLOY/Caddyfile.main" "$HOST:/etc/caddy/Caddyfile"
 rsync -az --chmod=F644 deploy/Caddyfile "$HOST:/etc/caddy/conf.d/glossa.caddy"
 
-ssh "$HOST" "chown -R root:root '$ROOT' /etc/systemd/system/glossa.service /etc/caddy/Caddyfile /etc/caddy/conf.d/glossa.caddy
+ssh "$HOST" "chown -R root:root '$ROOT' /etc/systemd/system/glossa.service /etc/caddy/conf.d/glossa.caddy
 systemctl daemon-reload
 systemctl enable --now glossa
 systemctl restart glossa
-systemctl enable --now caddy
+caddy validate --config /etc/caddy/Caddyfile
 systemctl reload-or-restart caddy
 systemctl --no-pager --full status glossa caddy"
 """
