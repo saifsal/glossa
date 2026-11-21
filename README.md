@@ -1,0 +1,54 @@
+# Glossa
+
+**Every word, understood.**
+
+A lightweight PDF reader focused on definitions and translation. Open a local
+PDF, select a word, and look it up — files never leave your device.
+
+Stack: **Rust** (Axum) single ELF + Askama + native ES modules + vendored PDF.js.
+No npm app pipeline.
+
+## Prerequisites
+
+- [mise](https://mise.jdx.dev/) (pins Rust)
+- Optional: Node.js for `mise run check` JS syntax checks
+
+```bash
+cd glossa
+mise trust
+mise install
+```
+
+## Commands
+
+| Task | Command |
+|------|---------|
+| Dev | `mise run dev` → http://127.0.0.1:8082 |
+| Test | `mise run test` |
+| Check | `mise run check` |
+| Build | `mise run build` → `target/release/glossa` |
+| Clean | `mise run clean` |
+| Deploy | `mise run deploy` (VPS; ask before running) |
+
+## Deploy
+
+Site: **https://glossa.accumu.cc** → Caddy → `127.0.0.1:8082`.
+
+`mise run deploy` installs `/opt/glossa/glossa`, `glossa.service`, and
+`/etc/caddy/conf.d/glossa.caddy`. Shared Caddy root comes from
+`$ACCUMU_CC/deploy/Caddyfile.main` (default `~/accumu.cc`).
+
+Prerequisites: DNS for `glossa.accumu.cc`, Caddy on the VPS, and a local
+checkout of accumu.cc for `Caddyfile.main`.
+
+## Architecture
+
+- PDF.js renders in the browser; IndexedDB remembers the last file.
+- `GET /api/define` and `GET /api/translate` proxy dictionary/MyMemory APIs
+  (selected text only; rate-limited).
+- Static assets and CSS are embedded in the binary.
+
+## License
+
+Proprietary for now — all rights reserved unless otherwise stated.
+PDF.js is Mozilla licensed; see `static/vendor/pdfjs/`.

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" class="pdf">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Glossa · Every word, understood.</title>
+  <meta name="description" content="Glossa: read a PDF in the browser and tap a word for translation or definition. Files stay on your device." />
+  <meta name="theme-color" content="#2a3238" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="modulepreload" href="/static/app.js?v=__ASSET_VERSION__" />
+  <link rel="modulepreload" href="/static/lookup.js?v=__ASSET_VERSION__" />
+  <link rel="modulepreload" href="/static/session.js?v=__ASSET_VERSION__" />
+  <!--glossa:app.css-->
+</head>
+<body>
+  <header class="toolbar">
+    <a class="toolbar-brand" href="/" title="Glossa home">
+      <img class="toolbar-brand-symbol" src="/favicon.svg" width="26" height="26" alt="" />
+      <span>Glossa</span>
+    </a>
+    <span class="toolbar-tagline">Every word, understood.</span>
+    <label class="open">
+      Open PDF
+      <input id="file" type="file" accept="application/pdf,.pdf" hidden />
+    </label>
+    <div class="pager">
+      <button id="prev" type="button" disabled aria-label="Previous page">
+        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14.5 5.5 8 12l6.5 6.5" />
+        </svg>
+      </button>
+      <form id="page-form" class="page-jump">
+        <input
+          id="page-input"
+          type="number"
+          inputmode="numeric"
+          min="1"
+          step="1"
+          disabled
+          aria-label="Page number"
+        />
+        <span id="page-count">/ —</span>
+      </form>
+      <button id="next" type="button" disabled aria-label="Next page">
+        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9.5 5.5 16 12l-6.5 6.5" />
+        </svg>
+      </button>
+    </div>
+    <div class="zoom">
+      <button id="zoom-out" type="button" disabled aria-label="Zoom out">-</button>
+      <span id="zoom-label">100%</span>
+      <button id="zoom-in" type="button" disabled aria-label="Zoom in">+</button>
+    </div>
+  </header>
+  <main>
+    <section class="viewer" aria-label="Document">
+      <p id="file-status" class="note" role="status" hidden></p>
+      <div id="empty" class="empty">
+        <strong>Glossa</strong>
+        <p>Every word, understood.</p>
+        <p>Open a PDF to start reading. Select a word to look it up or translate it. Files never leave your device.</p>
+      </div>
+      <div id="page" class="pdf-page" hidden>
+        <canvas id="canvas"></canvas>
+        <div id="text-layer" class="textLayer"></div>
+      </div>
+      <p id="scan-note" class="note" hidden>This page has no selectable text.</p>
+    </section>
+  </main>
+  <div id="lookup-pop" class="lookup-pop" role="region" aria-label="Lookup" hidden>
+    <div class="lookup-bar">
+      <div class="lookup-modes" role="group" aria-label="Lookup type">
+        <button id="mode-translate" type="button" aria-pressed="true">Translate</button>
+        <button id="mode-define" type="button" aria-pressed="false">Define</button>
+      </div>
+      <div class="lookup-langs" role="group" aria-label="Translation languages">
+        <label class="lookup-lang" id="language-from-label">
+          <span class="visually-hidden">Translate from</span>
+          <select id="language-from">
+            {% for lang in languages %}
+            <option value="{{ lang.code }}"{% if lang.rtl %} data-rtl{% endif %}{% if lang.code == "en" %} selected{% endif %}>{{ lang.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="lookup-lang">
+          <span class="visually-hidden">Translate to</span>
+          <select id="language">
+            {% for lang in languages %}
+            <option value="{{ lang.code }}"{% if lang.rtl %} data-rtl{% endif %}{% if lang.code == "da" %} selected{% endif %}>{{ lang.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+    </div>
+    <div id="lookup" aria-live="polite"></div>
+  </div>
+  <div id="boot" class="boot" role="status" aria-label="Loading">
+    <img class="boot-mark" src="/favicon.svg" width="52" height="52" alt="" />
+    <div class="boot-spin" aria-hidden="true"></div>
+  </div>
+  <script type="module" src="/static/app.js?v=__ASSET_VERSION__"></script>
+</body>
+</html>

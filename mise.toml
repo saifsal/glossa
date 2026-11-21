@@ -1,0 +1,63 @@
+[tools]
+rust = "1.100.0"
+
+[tasks.dev]
+description = "Run locally"
+run = "cargo run"
+
+[tasks.test]
+description = "Run unit, integration, and doctests"
+run = "cargo test"
+
+[tasks.fmt]
+description = "Check formatting"
+run = "cargo fmt --all --check"
+
+[tasks.clippy]
+description = "Lint with clippy (warnings denied)"
+run = "cargo clippy --all-targets --all-features -- -D warnings"
+
+[tasks.check]
+description = "Format, lint, tests, and JS syntax"
+depends = ["fmt", "clippy", "test"]
+run = "for f in static/*.js; do node --input-type=module --check < \"$f\"; done"
+
+[tasks.build]
+description = "Build portable release binary"
+# Avoid AVX-512 hosts producing binaries that SIGILL on Broadwell VPSes.
+run = "RUSTFLAGS='-C target-cpu=x86-64-v2' cargo build --release"
+
+[tasks.clean]
+description = "Remove build artifacts"
+run = "cargo clean"
+
+[tasks.deploy]
+description = "Build and install the binary, unit, and Caddy site on the VPS"
+depends = ["build"]
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+HOST=root@95.179.177.168
+ROOT=/opt/glossa
+ACCUMU_CC="${ACCUMU_CC:-$HOME/accumu.cc}"
+ACCUMU_DEPLOY="$ACCUMU_CC/deploy"
+if [[ ! -f "$ACCUMU_DEPLOY/Caddyfile.main" ]]; then
+  echo "missing $ACCUMU_DEPLOY/Caddyfile.main — set ACCUMU_CC" >&2
+  exit 1
+fi
+
+ssh "$HOST" "mkdir -p '$ROOT' /etc/caddy/conf.d"
+
+rsync -az --chmod=F755 target/release/glossa "$HOST:$ROOT/glossa"
+rsync -az --chmod=F644 deploy/glossa.service "$HOST:/etc/systemd/system/glossa.service"
+rsync -az --chmod=F644 "$ACCUMU_DEPLOY/Caddyfile.main" "$HOST:/etc/caddy/Caddyfile"
+rsync -az --chmod=F644 deploy/Caddyfile "$HOST:/etc/caddy/conf.d/glossa.caddy"
+
+ssh "$HOST" "chown -R root:root '$ROOT' /etc/systemd/system/glossa.service /etc/caddy/Caddyfile /etc/caddy/conf.d/glossa.caddy
+systemctl daemon-reload
+systemctl enable --now glossa
+systemctl restart glossa
+systemctl enable --now caddy
+systemctl reload-or-restart caddy
+systemctl --no-pager --full status glossa caddy"
+"""

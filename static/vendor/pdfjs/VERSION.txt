@@ -1,0 +1,2 @@
+pdfjs-dist 6.4.299 legacy (Mozilla PDF.js generic legacy build)
+Apache-2.0 — https://github.com/mozilla/pdf.js
