@@ -5,7 +5,7 @@
 //! of `ok`, `missing`, or `error`, which `static/app.js` renders.
 
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -268,8 +268,25 @@ fn error() -> Value {
     json!({ "status": "error" })
 }
 
+/// Lookups are not user-specific, so `ok` and `missing` answers may be reused
+/// by the browser and shared caches for a day. This saves the shared upstream
+/// quota on repeat lookups. Errors must never be cached.
+const CACHE_SUCCESS: &str = "public, max-age=86400";
+const CACHE_ERROR: &str = "no-store";
+
+/// JSON with a `Cache-Control` matching whether `failed` is set.
+fn lookup_response(status: StatusCode, body: Value, failed: bool) -> Response {
+    let cache = if failed { CACHE_ERROR } else { CACHE_SUCCESS };
+    (
+        status,
+        [(header::CACHE_CONTROL, HeaderValue::from_static(cache))],
+        Json(body),
+    )
+        .into_response()
+}
+
 fn bad_request() -> Response {
-    (StatusCode::BAD_REQUEST, Json(error())).into_response()
+    lookup_response(StatusCode::BAD_REQUEST, error(), true)
 }
 
 fn valid_input(value: &str, max_length: usize) -> bool {
@@ -281,8 +298,10 @@ async fn define(State(state): State<LookupState>, Query(q): Query<DefineQuery>) 
     if !valid_input(word, MAX_WORD_LENGTH) {
         return bad_request();
     }
-    let result = fetch_define(&state.http, &state.endpoints.dictionary, word).await;
-    Json(result.unwrap_or_else(|()| error())).into_response()
+    match fetch_define(&state.http, &state.endpoints.dictionary, word).await {
+        Ok(body) => lookup_response(StatusCode::OK, body, false),
+        Err(()) => lookup_response(StatusCode::OK, error(), true),
+    }
 }
 
 async fn translate(State(state): State<LookupState>, Query(q): Query<TranslateQuery>) -> Response {
@@ -298,7 +317,7 @@ async fn translate(State(state): State<LookupState>, Query(q): Query<TranslateQu
     }
     requires!(valid_input(text, MAX_TRANSLATION_LENGTH));
     let result = if source.code.eq_ignore_ascii_case(target.code) {
-        json!({"status":"ok","translations":[text]})
+        Ok(json!({"status":"ok","translations":[text]}))
     } else {
         fetch_translate(
             &state.http,
@@ -308,16 +327,16 @@ async fn translate(State(state): State<LookupState>, Query(q): Query<TranslateQu
             target.code,
         )
         .await
-        .unwrap_or_else(|()| error())
     };
-    Json(json!({
+    let failed = result.is_err();
+    let body = json!({
         "code": target.code,
         "title": target.name,
         "rtl": target.rtl,
         "from": source.code,
-        "result": result,
-    }))
-    .into_response()
+        "result": result.unwrap_or_else(|()| error()),
+    });
+    lookup_response(StatusCode::OK, body, failed)
 }
 
 async fn fetch_define(http: &Client, endpoint: &str, word: &str) -> Result<Value, ()> {
@@ -602,6 +621,61 @@ fn usable(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    /// A router whose upstreams refuse connections, so no test reaches the network.
+    fn offline_router() -> Router {
+        router(
+            Client::new(),
+            LookupEndpoints {
+                dictionary: "http://127.0.0.1:9/".into(),
+                translate: "http://127.0.0.1:9/get".into(),
+            },
+        )
+    }
+
+    async fn get(uri: &str) -> (StatusCode, String, Value) {
+        let response = offline_router()
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let cache = response.headers()[header::CACHE_CONTROL]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        (status, cache, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn successful_lookups_are_cacheable() {
+        let (status, cache, body) = get("/translate?q=hello&from=en&lang=en").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(cache, CACHE_SUCCESS);
+        assert_eq!(body["result"]["status"], "ok");
+    }
+
+    #[tokio::test]
+    async fn failed_lookups_are_never_cached() {
+        let (_, cache, body) = get("/define?q=hello").await;
+        assert_eq!(
+            (cache.as_str(), body["status"].as_str()),
+            (CACHE_ERROR, Some("error"))
+        );
+        let (_, cache, body) = get("/translate?q=hello&from=en&lang=fr").await;
+        assert_eq!(cache, CACHE_ERROR);
+        assert_eq!(body["result"]["status"], "error");
+        let (status, cache, _) = get("/define?q=").await;
+        assert_eq!(
+            (status, cache.as_str()),
+            (StatusCode::BAD_REQUEST, CACHE_ERROR)
+        );
+    }
 
     #[test]
     fn production_endpoints_are_https() {
