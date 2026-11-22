@@ -1,0 +1,18 @@
+# Installed at /etc/caddy/conf.d/glossa.caddy, mode 644, owner root:root.
+# Root /etc/caddy/Caddyfile imports conf.d (bootstrapped from accumu.cc via
+# `mise run deploy-caddy-root`). This deploy only drops this snippet.
+
+glossa.accumu.cc {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	request_body {
+		max_size 64KB
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8082
+}
