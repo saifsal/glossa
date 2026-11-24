@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
 
-pub const ASSET_VERSION: &str = "0.1.4";
+pub const ASSET_VERSION: &str = "0.1.6";
 pub const APP_CSS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css"));
 pub const CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 
@@ -35,6 +35,7 @@ static ASSETS: &[Asset] = &[
     asset!("lookup.js", JS),
     asset!("pdf-engine.js", JS),
     asset!("session.js", JS),
+    asset!("sync.js", JS),
     asset!("favicon.svg", SVG),
     asset!("vendor/pdfjs/pdf.min.mjs", JS),
     asset!("vendor/pdfjs/pdf.worker.min.mjs", JS),

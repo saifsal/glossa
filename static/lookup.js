@@ -64,6 +64,10 @@ export async function lookup(selection, targetCode, mode, sourceCode = "en") {
 
 async function getJson(url) {
   const response = await fetch(url);
+  if (response.status === 401) {
+    // The session ended (expired, or signed out elsewhere).
+    window.location.assign("/login");
+  }
   if (!response.ok) throw new Error(`lookup ${response.status}`);
   return response.json();
 }

@@ -6,13 +6,14 @@ import {
   loadLanguagesFromSelect,
   lookup,
   parseSelection,
-} from "./lookup.js?v=0.1.4";
-import { clearFile, loadFile, saveFile } from "./session.js?v=0.1.4";
+} from "./lookup.js?v=0.1.6";
+import { clearFile, loadFile, saveFile, unlockFiles } from "./session.js?v=0.1.6";
+import { fetchPosition, fetchPrefs, hashBytes, pushPosition, pushPrefs } from "./sync.js?v=0.1.6";
 
 let pdfModule = null;
 
 function loadPdfModule() {
-  if (!pdfModule) pdfModule = import("./pdf-engine.js?v=0.1.4");
+  if (!pdfModule) pdfModule = import("./pdf-engine.js?v=0.1.6");
   return pdfModule;
 }
 
@@ -80,6 +81,8 @@ let mode = savedMode();
 let sticky = false;
 let lastAnchor = null;
 let tap = null;
+/** SHA-256 of the open document once known; positions sync under it. */
+let docHash = null;
 
 /** Read a localStorage key; storage may be blocked (private mode, policies). */
 function stored(key) {
@@ -87,6 +90,15 @@ function stored(key) {
     return localStorage.getItem(key);
   } catch {
     return null;
+  }
+}
+
+/** Remove a localStorage key, ignoring blocked storage. */
+function forget(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage is optional.
   }
 }
 
@@ -109,6 +121,7 @@ languageFromSelect.addEventListener("change", () => {
   const code = languageFromSelect.value;
   store(SOURCE_LANGUAGE_KEY, code);
   rememberLanguage(code);
+  pushPrefs(currentPrefs());
   renderLanguageSelect(languageFromSelect, code);
   renderLanguageSelect(languageSelect, languageSelect.value);
   if (currentSelection && mode === "translation") showLookup(currentSelection);
@@ -117,6 +130,7 @@ languageSelect.addEventListener("change", () => {
   const code = languageSelect.value;
   store(LANGUAGE_KEY, code);
   rememberLanguage(code);
+  pushPrefs(currentPrefs());
   renderLanguageSelect(languageFromSelect, languageFromSelect.value);
   renderLanguageSelect(languageSelect, code);
   if (currentSelection && mode === "translation") showLookup(currentSelection);
@@ -234,6 +248,12 @@ if (window.visualViewport) {
   });
 }
 viewer.addEventListener("scroll", placePop, { passive: true });
+// Settings belong to the account (and come back from the server on login), so
+// the next person on this browser does not inherit them. The PDF stays, but
+// encrypted under this account's key.
+document.querySelector(".toolbar-account")?.addEventListener("submit", () => {
+  for (const key of [LANGUAGE_KEY, SOURCE_LANGUAGE_KEY, RECENT_KEY, MODE_KEY, PAGE_KEY, SCALE_KEY]) forget(key);
+});
 pinToolbar();
 
 bootApp();
@@ -241,7 +261,75 @@ bootApp();
 async function bootApp() {
   document.documentElement.classList.add("ready");
   boot.hidden = true;
-  await restoreFile(++openId);
+  // The account's settings (languages, zoom) apply before the last PDF reopens.
+  const [, unlocked] = await Promise.all([syncPrefs(), unlockFiles()]);
+  if (unlocked) await restoreFile(++openId);
+}
+
+/** Lookup preferences as they are saved for the account. */
+function currentPrefs() {
+  return {
+    language: savedLanguage(),
+    source_language: savedSourceLanguage(),
+    recent: savedRecent(),
+    mode,
+    zoom: savedScale(),
+  };
+}
+
+/** Apply the account's preferences, or save this browser's if it has none. */
+async function syncPrefs() {
+  const prefs = await fetchPrefs();
+  if (!prefs) {
+    pushPrefs(currentPrefs());
+    return;
+  }
+  if (knownLanguage(prefs.source_language)) store(SOURCE_LANGUAGE_KEY, prefs.source_language);
+  if (knownLanguage(prefs.language)) store(LANGUAGE_KEY, prefs.language);
+  if (Array.isArray(prefs.recent)) store(RECENT_KEY, JSON.stringify(prefs.recent.filter(knownLanguage)));
+  if (prefs.mode === "translation" || prefs.mode === "definition") store(MODE_KEY, prefs.mode);
+  if (typeof prefs.zoom === "number") store(SCALE_KEY, String(prefs.zoom));
+  else if (prefs.zoom === null) forget(SCALE_KEY);
+  renderLanguageSelect(languageFromSelect, savedSourceLanguage());
+  renderLanguageSelect(languageSelect, savedLanguage());
+  mode = savedMode();
+  syncMode();
+}
+
+/**
+ * Fingerprint the opened document, then jump to the account's saved place in
+ * it, or save the current place if there is none.
+ */
+async function syncPlace(bytes, opened) {
+  const hash = await hashBytes(bytes);
+  if (!hash || pdf !== opened) return;
+  docHash = hash;
+  const place = await fetchPosition(hash);
+  if (pdf !== opened) return;
+  if (!place) {
+    pushPlace();
+    return;
+  }
+  let changed = false;
+  if (typeof place.scale === "number" && place.scale >= MIN_SCALE && place.scale <= MAX_SCALE) {
+    followWidth = false;
+    changed = changed || scale !== place.scale;
+    scale = place.scale;
+  }
+  if (Number.isInteger(place.page) && place.page >= 1 && place.page <= pdf.numPages && place.page !== pageNumber) {
+    pageNumber = place.page;
+    changed = true;
+  }
+  if (changed) {
+    hidePop();
+    rememberPage(pageNumber);
+    rememberScale();
+    await draw();
+  }
+}
+
+function pushPlace() {
+  if (docHash && pdf) pushPosition(docHash, pageNumber, followWidth ? null : scale);
 }
 
 async function openFile(file) {
@@ -258,8 +346,11 @@ async function openFile(file) {
   try {
     bytes = await file.arrayBuffer();
     if (id !== openId) return;
-    opened = await openBuffer(bytes, file.name, 1, id);
+    // A new document opens at the account's zoom (or fits the width).
+    const zoom = savedScale();
+    opened = await openBuffer(bytes, file.name, 1, id, zoom == null ? null : { scale: zoom });
     if (!opened) return;
+    syncPlace(bytes, opened);
   } catch {
     if (id === openId) showFileStatus("The PDF could not be opened.");
     return;
@@ -297,6 +388,7 @@ async function openBuffer(buffer, name, requestedPage, id, place = null) {
 
   const previous = pdf;
   pdf = next;
+  docHash = null;
   persistPlace = false;
   const requested = Number(requestedPage);
   pageNumber =
@@ -339,6 +431,7 @@ async function restoreFile(id) {
       persistPlace = true;
       rememberPage(pageNumber);
       rememberScale();
+      syncPlace(saved.bytes, opened);
     }
   } catch {
     if (id !== openId) return;
@@ -355,6 +448,7 @@ function savedPage() {
 
 function rememberPage(page) {
   if (persistPlace) store(PAGE_KEY, String(page));
+  pushPlace();
 }
 
 function savedScale() {
@@ -366,6 +460,7 @@ function savedScale() {
 }
 
 function rememberScale() {
+  pushPlace();
   if (!persistPlace || followWidth) return;
   store(SCALE_KEY, String(scale));
 }
@@ -400,6 +495,9 @@ function changeScale(delta) {
   followWidth = false;
   scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, next));
   rememberScale();
+  // The chosen zoom is also the account's default for other documents.
+  store(SCALE_KEY, String(scale));
+  pushPrefs(currentPrefs());
   draw();
 }
 
@@ -729,6 +827,7 @@ function setMode(next) {
   if (mode === next) return;
   mode = next;
   store(MODE_KEY, mode);
+  pushPrefs(currentPrefs());
   syncMode();
   if (currentSelection) showLookup(currentSelection);
 }

@@ -6,10 +6,12 @@
   <title>Glossa · Every word, understood.</title>
   <meta name="description" content="Glossa: read a PDF in the browser and tap a word for translation or definition. Files stay on your device." />
   <meta name="theme-color" content="#2a3238" />
+  <meta name="csrf-token" content="{{ csrf }}" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="modulepreload" href="/static/app.js?v=__ASSET_VERSION__" />
   <link rel="modulepreload" href="/static/lookup.js?v=__ASSET_VERSION__" />
   <link rel="modulepreload" href="/static/session.js?v=__ASSET_VERSION__" />
+  <link rel="modulepreload" href="/static/sync.js?v=__ASSET_VERSION__" />
   <!--glossa:app.css-->
 </head>
 <body>
@@ -55,6 +57,11 @@
         <span id="zoom-label">100%</span>
         <button id="zoom-in" type="button" disabled aria-label="Zoom in">+</button>
       </div>
+      <form method="post" action="/logout" class="toolbar-account">
+        <input type="hidden" name="csrf" value="{{ csrf }}" />
+        <span class="toolbar-user" title="Signed in">{{ name }}</span>
+        <button type="submit">Log out</button>
+      </form>
     </div>
   </header>
   <main>

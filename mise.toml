@@ -2,8 +2,8 @@
 rust = "1.100.0"
 
 [tasks.dev]
-description = "Run locally"
-run = "cargo run"
+description = "Run locally (emails are printed to stderr)"
+run = "cargo run -- --data-dir ./data"
 
 [tasks.test]
 description = "Run unit, integration, and doctests"
@@ -32,7 +32,7 @@ description = "Remove build artifacts"
 run = "cargo clean"
 
 [tasks.deploy]
-description = "Build and install the binary, unit, and conf.d site on the VPS (requires Caddy root already bootstrapped)"
+description = "Build and install the binary, unit, and conf.d site on the VPS (does not touch the Caddy root)"
 depends = ["build"]
 run = """
 #!/usr/bin/env bash
@@ -40,8 +40,11 @@ set -euo pipefail
 HOST=root@95.179.177.168
 ROOT=/opt/glossa
 
+# The shared Caddy root (/etc/caddy/Caddyfile) is owned by the accumu.cc repo
+# (mise run deploy-caddy-root there); this task only writes conf.d/glossa.caddy.
 ssh "$HOST" "mkdir -p '$ROOT' /etc/caddy/conf.d
-test -f /etc/caddy/Caddyfile || { echo 'missing /etc/caddy/Caddyfile — run accumu mise run deploy-caddy-root first' >&2; exit 1; }"
+test -f /etc/caddy/Caddyfile || { echo 'missing /etc/caddy/Caddyfile — run mise run deploy-caddy-root in accumu.cc first' >&2; exit 1; }
+test -s /etc/glossa/resend-api-key || { echo 'missing /etc/glossa/resend-api-key — see README (Accounts and email)' >&2; exit 1; }"
 
 rsync -az --chmod=F755 target/release/glossa "$HOST:$ROOT/glossa"
 rsync -az --chmod=F644 deploy/glossa.service "$HOST:/etc/systemd/system/glossa.service"

@@ -1,7 +1,13 @@
 # Installed at /etc/systemd/system/glossa.service, mode 644, owner root:root.
 #
 # Requires: release binary at /opt/glossa/glossa (assets are embedded).
-# Dynamically linked: libssl/libcrypto (Arch: openssl).
+# Dynamically linked: libssl/libcrypto, libsqlite3, and libargon2
+# (Arch: openssl sqlite argon2). The
+# accounts DB lives in StateDirectory (/var/lib/glossa).
+#
+# Email: the Resend API key must exist at /etc/glossa/resend-api-key, mode 400
+# (read-only), owner root. systemd hands it to the service through
+# LoadCredential; it never appears in argv or the environment.
 
 [Unit]
 Description=Glossa PDF reader
@@ -11,8 +17,12 @@ Wants=network-online.target
 [Service]
 Type=simple
 DynamicUser=true
-WorkingDirectory=/opt/glossa
-ExecStart=/opt/glossa/glossa
+StateDirectory=glossa
+WorkingDirectory=/var/lib/glossa
+LoadCredential=resend-api-key:/etc/glossa/resend-api-key
+ExecStart=/opt/glossa/glossa --data-dir . --secure-cookies \
+    --public-url https://glossa.accumu.cc \
+    --mail-from "Glossa <noreply@accumu.cc>"
 Restart=on-failure
 RestartSec=2
 PrivateTmp=true
@@ -40,6 +50,7 @@ SystemCallFilter=~@privileged
 CapabilityBoundingSet=
 AmbientCapabilities=
 UMask=0077
+ReadWritePaths=/var/lib/glossa
 
 [Install]
 WantedBy=multi-user.target

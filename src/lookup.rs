@@ -236,7 +236,10 @@ pub fn language(code: &str) -> Option<&'static Language> {
 }
 
 /// `/define` and `/translate`, proxied to `endpoints`.
-pub fn router(http: Client, endpoints: LookupEndpoints) -> Router {
+pub fn router<S: Clone + Send + Sync + 'static>(
+    http: Client,
+    endpoints: LookupEndpoints,
+) -> Router<S> {
     Router::new()
         .route("/define", get(define))
         .route("/translate", get(translate))
@@ -268,10 +271,11 @@ fn error() -> Value {
     json!({ "status": "error" })
 }
 
-/// Lookups are not user-specific, so `ok` and `missing` answers may be reused
-/// by the browser and shared caches for a day. This saves the shared upstream
-/// quota on repeat lookups. Errors must never be cached.
-const CACHE_SUCCESS: &str = "public, max-age=86400";
+/// `ok` and `missing` answers may be reused by the browser for a day, which
+/// saves the shared upstream quota on repeat lookups. They are `private`
+/// because the API requires a signed-in session: a shared cache must never
+/// answer an unauthenticated request. Errors must never be cached.
+const CACHE_SUCCESS: &str = "private, max-age=86400";
 const CACHE_ERROR: &str = "no-store";
 
 /// JSON with a `Cache-Control` matching whether `failed` is set.
