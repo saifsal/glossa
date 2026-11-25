@@ -24,8 +24,7 @@
   overflow: hidden; clip: rect(0,0,0,0); border: 0;
 }
 .toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
   gap: 8px;
   min-height: 52px;
@@ -42,14 +41,16 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  justify-self: start;
+  flex: none;
 }
 .toolbar-end {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 8px;
   min-width: 0;
-  justify-self: end;
+  flex: none;
+  margin-left: auto;
 }
 .toolbar-brand {
   display: inline-flex; align-items: center; gap: 8px; margin-right: 4px;
@@ -61,7 +62,9 @@
   display: none; margin-left: 4px; color: #a9a297; font-size: 12px;
   font-weight: 500; letter-spacing: 0.01em;
 }
-@media (min-width: 720px) { .toolbar-tagline { display: inline; } }
+/* Tagline only when the bar has room after open / pager / zoom / logout. */
+@media (min-width: 1100px) { .toolbar-tagline { display: inline; } }
+.open-label-short { display: none; }
 
 html.pdf {
   max-width: 100%;
@@ -126,8 +129,9 @@ html.pdf .zoom {
   background: rgb(255 255 255 / 8%);
 }
 
+/* Sit with the start controls; true center looks stranded when the sides differ. */
 html.pdf .pager {
-  justify-self: center;
+  flex: none;
 }
 
 html.pdf .pager button,
@@ -637,27 +641,47 @@ html.pdf .equivalents[dir="rtl"] li {
   line-height: 1.35;
 }
 
-@media (max-width: 700px) {
-  
-
-  html.pdf .toolbar-brand span:last-child {
+/*
+ * Crowded bar (logout + zoom + pager + open): keep only the essentials.
+ * Brand/tagline yield first; on the narrowest screens the open label shortens.
+ */
+@media (max-width: 860px) {
+  html.pdf .toolbar-brand,
+  html.pdf .toolbar-tagline {
     display: none;
   }
+}
 
-  
-
+@media (max-width: 700px) {
   html.pdf .open {
     min-height: 30px;
     padding: 0 10px;
   }
 
+  html.pdf .open-label-full {
+    display: none;
+  }
+
+  html.pdf .open-label-short {
+    display: inline;
+  }
+
+  html.pdf .toolbar-account {
+    margin-left: 4px;
+    gap: 4px;
+  }
+
+  html.pdf .toolbar-account button {
+    padding: 4px 8px;
+  }
+
   html.pdf .pager,
-html.pdf .zoom {
+  html.pdf .zoom {
     height: 30px;
   }
 
   html.pdf .pager button,
-html.pdf .zoom button {
+  html.pdf .zoom button {
     width: 26px;
     height: 26px;
     min-width: 26px;
@@ -669,7 +693,7 @@ html.pdf .zoom button {
   }
 
   html.pdf #page-count,
-html.pdf #zoom-label {
+  html.pdf #zoom-label {
     min-width: 0;
   }
 
@@ -687,8 +711,8 @@ html.pdf #zoom-label {
   }
 
   html.pdf .lookup-modes button,
-html.pdf .lookup-lang select,
-html.pdf .play {
+  html.pdf .lookup-lang select,
+  html.pdf .play {
     min-height: 36px;
   }
 }
@@ -766,7 +790,7 @@ html.pdf .boot-spin {
   color: #d9d3c7;
   font-size: 13px;
 }
-@media (min-width: 900px) { .toolbar-user { display: inline; } }
+@media (min-width: 1100px) { .toolbar-user { display: inline; } }
 .toolbar-account button {
   font: inherit;
   font-size: 13px;
