@@ -10,6 +10,8 @@ use std::time::Duration;
 const ADDR: ([u8; 4], u16) = ([127, 0, 0, 1], 8082);
 /// systemd `LoadCredential=` name holding the Resend API key.
 const KEY_CREDENTIAL: &str = "resend-api-key";
+/// systemd `LoadCredential=` name holding the authcraft client key.
+const AUTHCRAFT_KEY_CREDENTIAL: &str = "authcraft-key";
 
 fn usage() -> ! {
     eprintln!(
@@ -21,7 +23,11 @@ fn usage() -> ! {
          --mail-from ADDR      Sender, e.g. \"Glossa <noreply@accumu.cc>\"; enables Resend\n\
          --mail-reply-to ADDR  Reply-To on outgoing mail\n\
          --mail-key-file PATH  Resend API key file (default: $CREDENTIALS_DIRECTORY/{KEY_CREDENTIAL})\n\
-         --mail-endpoint URL   Override the Resend endpoint (testing)\n\n\
+         --mail-endpoint URL   Override the Resend endpoint (testing)\n\
+         --authcraft-issuer URL     Enable \"Sign in with authcraft\" (e.g. https://authcraft.accumu.cc)\n\
+         --authcraft-client-id ID   Client ID registered with authcraft (default glossa)\n\
+         --authcraft-key-file PATH  Ed25519 client key (default: $CREDENTIALS_DIRECTORY/{AUTHCRAFT_KEY_CREDENTIAL})\n\
+         --authcraft-keygen PATH    Write a new client key to PATH, print its public JWK, and exit\n\n\
          Without --mail-from, emails are printed to stderr instead of sent."
     );
     process::exit(2);
@@ -35,6 +41,10 @@ struct Args {
     mail_reply_to: Option<String>,
     mail_key_file: Option<PathBuf>,
     mail_endpoint: String,
+    authcraft_issuer: Option<String>,
+    authcraft_client_id: String,
+    authcraft_key_file: Option<PathBuf>,
+    authcraft_keygen: Option<PathBuf>,
 }
 
 fn parse_args() -> Args {
@@ -46,6 +56,10 @@ fn parse_args() -> Args {
         mail_reply_to: None,
         mail_key_file: None,
         mail_endpoint: RESEND_ENDPOINT.to_string(),
+        authcraft_issuer: None,
+        authcraft_client_id: "glossa".to_string(),
+        authcraft_key_file: None,
+        authcraft_keygen: None,
     };
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -58,6 +72,10 @@ fn parse_args() -> Args {
             "--mail-reply-to" => parsed.mail_reply_to = Some(value()),
             "--mail-key-file" => parsed.mail_key_file = Some(PathBuf::from(value())),
             "--mail-endpoint" => parsed.mail_endpoint = value(),
+            "--authcraft-issuer" => parsed.authcraft_issuer = Some(value()),
+            "--authcraft-client-id" => parsed.authcraft_client_id = value(),
+            "--authcraft-key-file" => parsed.authcraft_key_file = Some(PathBuf::from(value())),
+            "--authcraft-keygen" => parsed.authcraft_keygen = Some(PathBuf::from(value())),
             _ => usage(),
         }
     }
@@ -97,13 +115,64 @@ fn mailer_from(args: &Args) -> Result<Mailer, Box<dyn std::error::Error>> {
     }))
 }
 
+/// "Sign in with authcraft" settings, when `--authcraft-issuer` is given.
+fn authcraft_config(
+    args: &Args,
+) -> Result<Option<glossa::oidc::AuthcraftConfig>, Box<dyn std::error::Error>> {
+    let Some(issuer) = args.authcraft_issuer.clone() else {
+        return Ok(None);
+    };
+    let public_url = args
+        .public_url
+        .as_deref()
+        .ok_or("--authcraft-issuer needs --public-url (for the redirect URI)")?
+        .trim_end_matches('/');
+    let key_file = match &args.authcraft_key_file {
+        Some(path) => path.clone(),
+        None => PathBuf::from(
+            env::var_os("CREDENTIALS_DIRECTORY")
+                .ok_or("--authcraft-issuer needs --authcraft-key-file or systemd LoadCredential")?,
+        )
+        .join(AUTHCRAFT_KEY_CREDENTIAL),
+    };
+    let signing_key_pkcs8 =
+        std::fs::read(&key_file).map_err(|e| format!("reading {}: {e}", key_file.display()))?;
+    Ok(Some(glossa::oidc::AuthcraftConfig {
+        issuer,
+        client_id: args.authcraft_client_id.clone(),
+        redirect_uri: format!("{public_url}/auth/authcraft/callback"),
+        signing_key_pkcs8,
+        secure_cookies: args.secure_cookies,
+    }))
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = parse_args();
+    if let Some(path) = &args.authcraft_keygen {
+        let jwk = glossa::oidc::keygen(path)?;
+        eprintln!(
+            "wrote {} (mode 0400); register this public key with authcraft:",
+            path.display()
+        );
+        println!("{jwk}");
+        return Ok(());
+    }
     let mailer = mailer_from(&args)?;
     let mut state = AppState::try_new(&args.data_dir, args.secure_cookies)?;
     if let Some(url) = &args.public_url {
         state.auth = state.auth.with_public_url(url);
+    }
+    if let Some(cfg) = authcraft_config(&args)? {
+        eprintln!(
+            "sign in with authcraft: {} as {}",
+            cfg.issuer, cfg.client_id
+        );
+        state = state.with_authcraft(&args.data_dir, cfg)?;
+        if let Some(rp) = &state.authcraft {
+            // The public half, to register in authcraft's clients.json.
+            eprintln!("authcraft client JWK: {}", rp.public_jwk());
+        }
     }
     tokio::spawn(mailer::run(state.auth.outbox(), mailer));
     let addr = SocketAddr::from(ADDR);

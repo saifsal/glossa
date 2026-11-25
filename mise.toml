@@ -44,7 +44,8 @@ ROOT=/opt/glossa
 # (mise run deploy-caddy-root there); this task only writes conf.d/glossa.caddy.
 ssh "$HOST" "mkdir -p '$ROOT' /etc/caddy/conf.d
 test -f /etc/caddy/Caddyfile || { echo 'missing /etc/caddy/Caddyfile — run mise run deploy-caddy-root in accumu.cc first' >&2; exit 1; }
-test -s /etc/glossa/resend-api-key || { echo 'missing /etc/glossa/resend-api-key — see README (Accounts and email)' >&2; exit 1; }"
+test -s /etc/glossa/resend-api-key || { echo 'missing /etc/glossa/resend-api-key — see README (Accounts and email)' >&2; exit 1; }
+test -s /etc/glossa/authcraft-key || { echo 'missing /etc/glossa/authcraft-key — see README (Sign in with authcraft)' >&2; exit 1; }"
 
 rsync -az --chmod=F755 target/release/glossa "$HOST:$ROOT/glossa"
 rsync -az --chmod=F644 deploy/glossa.service "$HOST:/etc/systemd/system/glossa.service"

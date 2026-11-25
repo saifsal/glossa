@@ -8,6 +8,11 @@
 # Email: the Resend API key must exist at /etc/glossa/resend-api-key, mode 400
 # (read-only), owner root. systemd hands it to the service through
 # LoadCredential; it never appears in argv or the environment.
+#
+# Sign in with authcraft: the Ed25519 client key must exist at
+# /etc/glossa/authcraft-key, mode 400, owner root (create it with
+# `glossa --authcraft-keygen /etc/glossa/authcraft-key` and register the
+# printed public JWK in authcraft's clients.json; see README).
 
 [Unit]
 Description=Glossa PDF reader
@@ -20,9 +25,11 @@ DynamicUser=true
 StateDirectory=glossa
 WorkingDirectory=/var/lib/glossa
 LoadCredential=resend-api-key:/etc/glossa/resend-api-key
+LoadCredential=authcraft-key:/etc/glossa/authcraft-key
 ExecStart=/opt/glossa/glossa --data-dir . --secure-cookies \
     --public-url https://glossa.accumu.cc \
-    --mail-from "Glossa <noreply@accumu.cc>"
+    --mail-from "Glossa <noreply@accumu.cc>" \
+    --authcraft-issuer https://authcraft.accumu.cc
 Restart=on-failure
 RestartSec=2
 PrivateTmp=true

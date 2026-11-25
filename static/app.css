@@ -885,3 +885,5 @@ html.pdf .boot-spin {
 .auth-cross { margin: 1rem 0 0; color: var(--muted); font-size: 0.9rem; text-align: center; }
 .auth-cross + .auth-cross { margin-top: 0.4rem; }
 .auth-cross a { color: var(--accent); font-weight: 600; }
+.auth-section { margin: 1.25rem 0 0.5rem; font-size: 1rem; font-weight: 650; }
+a.toolbar-user { text-decoration: none; }

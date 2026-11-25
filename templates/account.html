@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Account · Glossa</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <!--glossa:app.css-->
+</head>
+<body class="auth-body">
+  <div class="auth-shell">
+    <header class="auth-brand">
+      <a href="/">Glossa</a>
+      <p>Every word, understood.</p>
+    </header>
+    <section class="auth-card">
+      <h1>{{ name }}</h1>
+      <p class="auth-hint">{{ email }}</p>
+      {% if let Some(notice) = notice %}<p class="auth-notice" role="status">{{ notice }}</p>{% endif %}
+      {% if enabled %}
+      <h2 class="auth-section">Sign in with authcraft</h2>
+      {% if let Some(who) = connected %}
+      <p class="auth-hint">Connected as <strong>{{ who }}</strong>. You can sign in to Glossa with your authcraft account.</p>
+      <form method="post" action="/auth/authcraft/unlink" class="auth-stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="auth-submit">Disconnect authcraft</button>
+      </form>
+      {% else %}
+      <p class="auth-hint">Connect your authcraft account to sign in to Glossa with it. Your email and password keep working.</p>
+      <form method="post" action="/auth/authcraft/link" class="auth-stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="auth-submit">Connect authcraft</button>
+      </form>
+      {% endif %}
+      {% endif %}
+      <p class="auth-cross"><a href="/">Back to the reader</a></p>
+    </section>
+  </div>
+</body>
+</html>

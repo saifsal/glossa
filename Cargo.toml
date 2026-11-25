@@ -12,6 +12,8 @@ cookie = "0.18.2"
 getrandom = "0.4"
 # libargon2 is linked in build.rs (see src/sys.rs); rusqlite without `bundled`
 # links the system libsqlite3; native-tls → system OpenSSL (.so).
+# Ed25519 for "Sign in with authcraft" (src/oidc.rs, src/jwt.rs).
+ring = "0.17"
 reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls"] }
 rusqlite = "0.43.0"
 serde = { version = "1", features = ["derive"] }

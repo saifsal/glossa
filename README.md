@@ -104,6 +104,7 @@ Sign-up is email-verified, and passwords are reset by email:
 | `/verify`, `/verify/resend` | Confirm an address (link valid 24 hours); unconfirmed accounts cannot log in |
 | `/forgot`, `/reset` | Reset link valid 30 minutes; using it signs out every other session |
 | `/login`, `/logout` | Sessions last 14 days; logout is a CSRF-checked POST |
+| `/auth/authcraft` | Sign in with authcraft (see below) |
 
 Links are single use and stored as SHA-256 hashes. Opening one only shows a
 form, so mail scanners cannot use it up. Mail is queued in the SQLite
@@ -133,6 +134,79 @@ If mail is broken, confirm an account by hand:
 sqlite3 /var/lib/glossa/glossa.db \
   "UPDATE users SET email_verified_at = strftime('%s','now') WHERE email = 'you@example.com'"
 ```
+
+## Sign in with authcraft
+
+Glossa is a relying party of [authcraft](https://authcraft.accumu.cc), an
+OpenID Connect provider (`src/oidc.rs`, `src/jwt.rs`):
+
+- Authorization code flow with PKCE (S256), `state`, and `nonce`. Each flow's
+  `state` is bound to the browser by a 10-minute `glossa_oidc` cookie
+  (`Path=/auth/authcraft`), so a callback started elsewhere is refused.
+- Glossa authenticates to authcraft's token endpoint with `private_key_jwt`
+  (RFC 7523): an Ed25519 key in `/etc/glossa/authcraft-key`, handed over with
+  `LoadCredential=`. authcraft holds only the public key; no shared secret
+  exists.
+- The ID token is checked against authcraft's JWKS (EdDSA, `kid`, refreshed
+  when the key rotates) and for `iss`, `aud`, `exp`, `iat`, and `nonce`; the
+  callback must carry RFC 9207 `iss`. Discovery's `issuer` must match exactly.
+- **Accounts are never created or matched by email.** A signed-in user opens
+  `/account` (their name in the toolbar) and chooses *Connect authcraft*;
+  afterwards *Sign in with authcraft* on the login page finds the account by
+  `(issuer, sub)` in the `oidc_identities` table. An authcraft identity can be
+  connected to one Glossa account only. Password login keeps working.
+- Sessions it starts are ordinary Glossa sessions (same rows and token format
+  as `src/auth.rs`, which is shared with accumu.cc and not changed by this).
+  The login page's *Sign in with authcraft* link in `templates/auth.html` is
+  the one intentional difference from accumu.cc's copy.
+- With authcraft configured, its origin is added to CSP `form-action`
+  (*Connect authcraft* is a form that redirects there).
+
+| Route | What it does |
+| --- | --- |
+| `/account` | Account page: connect or disconnect authcraft (session required) |
+| `/auth/authcraft` | Start *Sign in with authcraft* |
+| `/auth/authcraft/link`, `/auth/authcraft/unlink` | CSRF-checked POSTs from `/account` |
+| `/auth/authcraft/callback` | Registered redirect URI |
+
+| Flag | Meaning |
+| --- | --- |
+| `--authcraft-issuer URL` | Enables the feature (`https://authcraft.accumu.cc`); needs `--public-url` |
+| `--authcraft-client-id ID` | Client ID at authcraft (default `glossa`) |
+| `--authcraft-key-file PATH` | Client key; defaults to `$CREDENTIALS_DIRECTORY/authcraft-key` |
+| `--authcraft-keygen PATH` | Write a new key to PATH (mode 400), print its public JWK, exit |
+
+One-time setup. The private key is created on the VPS and never leaves it:
+
+```sh
+# On the VPS, as root:
+openssl genpkey -algorithm ed25519 -outform DER -out /etc/glossa/authcraft-key
+chmod 400 /etc/glossa/authcraft-key
+
+# On your machine:
+mise run deploy
+
+# On the VPS: Glossa logs the public half at startup.
+journalctl -u glossa -b --no-pager | grep 'authcraft client JWK'
+```
+
+(`glossa --authcraft-keygen PATH` does the same for local development.)
+Add the logged JWK to `/etc/authcraft/clients.json` (authcraft repo,
+`deploy/clients.example.json`):
+
+```json
+{ "client_id": "glossa", "client_name": "Glossa",
+  "redirect_uris": ["https://glossa.accumu.cc/auth/authcraft/callback"],
+  "token_endpoint_auth_method": "private_key_jwt",
+  "jwks": { "keys": [ <printed JWK> ] } }
+```
+
+then `systemctl restart authcraft`. Until then *Sign in with authcraft*
+fails with a friendly message and everything else works. `mise run deploy`
+refuses to run while
+`/etc/glossa/authcraft-key` is missing. To rotate, generate a new key, put
+both public keys in `clients.json`, restart authcraft, swap the key file, and
+restart Glossa; then remove the old public key.
 
 ## License
 
