@@ -184,7 +184,15 @@ html.pdf .page-jump {
   margin: 0;
 }
 
-html.pdf #page-input {
+html.pdf .zoom-jump {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin: 0;
+}
+
+html.pdf #page-input,
+html.pdf #zoom-input {
   width: 2.35rem;
   height: 28px;
   min-height: 0;
@@ -202,24 +210,32 @@ html.pdf #page-input {
   appearance: textfield;
 }
 
+html.pdf #zoom-input {
+  width: 2.6rem;
+}
+
 html.pdf #page-input::-webkit-outer-spin-button,
-html.pdf #page-input::-webkit-inner-spin-button {
+html.pdf #page-input::-webkit-inner-spin-button,
+html.pdf #zoom-input::-webkit-outer-spin-button,
+html.pdf #zoom-input::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
 
-html.pdf #page-input:focus {
+html.pdf #page-input:focus,
+html.pdf #zoom-input:focus {
   background: rgb(255 255 255 / 16%);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
-html.pdf #page-input:disabled {
+html.pdf #page-input:disabled,
+html.pdf #zoom-input:disabled {
   opacity: 0.45;
 }
 
 html.pdf #page-count,
-html.pdf #zoom-label {
-  min-width: 2.15rem;
+html.pdf .zoom-suffix {
+  min-width: 0.9rem;
   padding: 0 3px;
   color: #a9bbb3;
   text-align: center;
@@ -687,13 +703,18 @@ html.pdf .equivalents[dir="rtl"] li {
     min-width: 26px;
   }
 
-  html.pdf #page-input {
+  html.pdf #page-input,
+  html.pdf #zoom-input {
     width: 2.15rem;
     height: 26px;
   }
 
+  html.pdf #zoom-input {
+    width: 2.35rem;
+  }
+
   html.pdf #page-count,
-  html.pdf #zoom-label {
+  html.pdf .zoom-suffix {
     min-width: 0;
   }
 

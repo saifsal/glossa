@@ -55,7 +55,19 @@
     <div class="toolbar-end">
       <div class="zoom">
         <button id="zoom-out" type="button" disabled aria-label="Zoom out">-</button>
-        <span id="zoom-label">100%</span>
+        <form id="zoom-form" class="zoom-jump">
+          <input
+            id="zoom-input"
+            type="number"
+            inputmode="numeric"
+            min="35"
+            max="250"
+            step="1"
+            disabled
+            aria-label="Zoom percent"
+          />
+          <span class="zoom-suffix">%</span>
+        </form>
         <button id="zoom-in" type="button" disabled aria-label="Zoom in">+</button>
       </div>
       <form method="post" action="/logout" class="toolbar-account">

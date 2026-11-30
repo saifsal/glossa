@@ -6,14 +6,14 @@ import {
   loadLanguagesFromSelect,
   lookup,
   parseSelection,
-} from "./lookup.js?v=0.1.8";
-import { clearFile, loadFile, saveFile, unlockFiles } from "./session.js?v=0.1.8";
-import { fetchPosition, fetchPrefs, hashBytes, pushPosition, pushPrefs } from "./sync.js?v=0.1.8";
+} from "./lookup.js?v=0.1.9";
+import { clearFile, loadFile, saveFile, unlockFiles } from "./session.js?v=0.1.9";
+import { fetchPosition, fetchPrefs, hashBytes, pushPosition, pushPrefs } from "./sync.js?v=0.1.9";
 
 let pdfModule = null;
 
 function loadPdfModule() {
-  if (!pdfModule) pdfModule = import("./pdf-engine.js?v=0.1.8");
+  if (!pdfModule) pdfModule = import("./pdf-engine.js?v=0.1.9");
   return pdfModule;
 }
 
@@ -28,7 +28,8 @@ const pageCount = document.querySelector("#page-count");
 const toolbar = document.querySelector(".toolbar");
 const zoomOutButton = document.querySelector("#zoom-out");
 const zoomInButton = document.querySelector("#zoom-in");
-const zoomLabel = document.querySelector("#zoom-label");
+const zoomForm = document.querySelector("#zoom-form");
+const zoomInput = document.querySelector("#zoom-input");
 const empty = document.querySelector("#empty");
 const pageEl = document.querySelector("#page");
 const canvas = document.querySelector("#canvas");
@@ -183,6 +184,11 @@ pageForm.addEventListener("submit", (event) => {
 pageInput.addEventListener("change", jumpToInput);
 zoomOutButton.addEventListener("click", () => changeScale(-SCALE_STEP));
 zoomInButton.addEventListener("click", () => changeScale(SCALE_STEP));
+zoomForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  jumpToZoom();
+});
+zoomInput.addEventListener("change", jumpToZoom);
 
 document.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -491,9 +497,40 @@ function goToPage(requested) {
 
 function changeScale(delta) {
   if (!pdf) return;
-  const next = Math.round((scale + delta) * 100) / 100;
+  const current = Math.round(scale * 100) / 100;
+  let next;
+  if (delta > 0) {
+    // Next 10% stop above the current value; pass through 100% when crossing it.
+    next = Math.round((Math.floor(current * 10) / 10 + SCALE_STEP) * 100) / 100;
+    if (current < 1 && next > 1) next = 1;
+  } else {
+    next = Math.round((Math.ceil(current * 10) / 10 - SCALE_STEP) * 100) / 100;
+    if (current > 1 && next < 1) next = 1;
+  }
+  next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, next));
+  if (next === current) return;
+  setScale(next);
+}
+
+function jumpToZoom() {
+  if (!pdf) return;
+  setScale(Number(zoomInput.value) / 100);
+}
+
+/** Set an absolute zoom factor (1 = 100%). Invalid values restore the control. */
+function setScale(requested) {
+  if (!pdf) return;
+  const next = Math.round(Number(requested) * 100) / 100;
+  if (!Number.isFinite(next) || next < MIN_SCALE || next > MAX_SCALE) {
+    updateControls();
+    return;
+  }
   followWidth = false;
-  scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, next));
+  if (next === Math.round(scale * 100) / 100) {
+    updateControls();
+    return;
+  }
+  scale = next;
   rememberScale();
   // The chosen zoom is also the account's default for other documents.
   store(SCALE_KEY, String(scale));
@@ -546,10 +583,13 @@ function updateControls() {
   zoomOutButton.disabled = !open || scale <= MIN_SCALE;
   zoomInButton.disabled = !open || scale >= MAX_SCALE;
   pageInput.disabled = !open;
+  zoomInput.disabled = !open;
   pageInput.max = open ? String(pdf.numPages) : "";
   pageCount.textContent = open ? `/ ${pdf.numPages}` : "/ —";
   if (document.activeElement !== pageInput) pageInput.value = open ? String(pageNumber) : "";
-  zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+  if (document.activeElement !== zoomInput) {
+    zoomInput.value = open ? String(Math.round(scale * 100)) : "";
+  }
 }
 
 function showFileStatus(message) {
