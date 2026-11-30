@@ -182,6 +182,7 @@ One-time setup. The private key is created on the VPS and never leaves it:
 # On the VPS, as root:
 openssl genpkey -algorithm ed25519 -outform DER -out /etc/glossa/authcraft-key
 chmod 400 /etc/glossa/authcraft-key
+# PEM (openssl's default without -outform DER) is also accepted.
 
 # On your machine:
 mise run deploy

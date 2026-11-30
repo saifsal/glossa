@@ -42,20 +42,52 @@ ROOT=/opt/glossa
 
 # The shared Caddy root (/etc/caddy/Caddyfile) is owned by the accumu.cc repo
 # (mise run deploy-caddy-root there); this task only writes conf.d/glossa.caddy.
-ssh "$HOST" "mkdir -p '$ROOT' /etc/caddy/conf.d
-test -f /etc/caddy/Caddyfile || { echo 'missing /etc/caddy/Caddyfile — run mise run deploy-caddy-root in accumu.cc first' >&2; exit 1; }
-test -s /etc/glossa/resend-api-key || { echo 'missing /etc/glossa/resend-api-key — see README (Accounts and email)' >&2; exit 1; }
-test -s /etc/glossa/authcraft-key || { echo 'missing /etc/glossa/authcraft-key — see README (Sign in with authcraft)' >&2; exit 1; }"
+ssh "$HOST" bash -s <<'REMOTE'
+set -euo pipefail
+mkdir -p /opt/glossa /etc/caddy/conf.d
+test -f /etc/caddy/Caddyfile || {
+  echo 'missing /etc/caddy/Caddyfile — run mise run deploy-caddy-root in accumu.cc first' >&2
+  exit 1
+}
+test -s /etc/glossa/resend-api-key || {
+  echo 'missing /etc/glossa/resend-api-key — see README (Accounts and email)' >&2
+  exit 1
+}
+test -s /etc/glossa/authcraft-key || {
+  echo 'missing /etc/glossa/authcraft-key — see README (Sign in with authcraft)' >&2
+  exit 1
+}
+# Refuse a key openssl cannot read (PEM or DER Ed25519 PKCS#8).
+if ! openssl pkey -in /etc/glossa/authcraft-key -inform DER -noout 2>/dev/null \
+  && ! openssl pkey -in /etc/glossa/authcraft-key -inform PEM -noout 2>/dev/null; then
+  echo 'invalid /etc/glossa/authcraft-key — need Ed25519 PKCS#8 (openssl genpkey -algorithm ed25519)' >&2
+  exit 1
+fi
+REMOTE
 
 rsync -az --chmod=F755 target/release/glossa "$HOST:$ROOT/glossa"
 rsync -az --chmod=F644 deploy/glossa.service "$HOST:/etc/systemd/system/glossa.service"
 rsync -az --chmod=F644 deploy/Caddyfile "$HOST:/etc/caddy/conf.d/glossa.caddy"
 
-ssh "$HOST" "chown -R root:root '$ROOT' /etc/systemd/system/glossa.service /etc/caddy/conf.d/glossa.caddy
+ssh "$HOST" bash -s <<'REMOTE'
+set -euo pipefail
+chown -R root:root /opt/glossa /etc/systemd/system/glossa.service /etc/caddy/conf.d/glossa.caddy
 systemctl daemon-reload
 systemctl enable --now glossa
 systemctl restart glossa
+# Wait for the new process; surface journal lines if it never becomes active.
+for _ in 1 2 3 4 5 6 7 8; do
+  if systemctl is-active --quiet glossa; then
+    break
+  fi
+  sleep 0.25
+done
+if ! systemctl is-active --quiet glossa; then
+  journalctl -u glossa -n 30 --no-pager >&2
+  exit 1
+fi
 caddy validate --config /etc/caddy/Caddyfile
 systemctl reload-or-restart caddy
-systemctl --no-pager --full status glossa caddy"
+systemctl --no-pager --full status glossa caddy || true
+REMOTE
 """

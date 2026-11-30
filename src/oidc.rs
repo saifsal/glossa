@@ -77,7 +77,8 @@ pub struct AuthcraftConfig {
     pub redirect_uri: String,
     /// Ed25519 PKCS#8 private key registered as `private_key_jwt` (v2 as
     /// written by `--authcraft-keygen`, or v1 as written by
-    /// `openssl genpkey -algorithm ed25519 -outform DER`).
+    /// `openssl genpkey -algorithm ed25519 -outform DER`). PEM
+    /// (`BEGIN PRIVATE KEY`) is also accepted and decoded to DER.
     pub signing_key_pkcs8: Vec<u8>,
     /// Mark the flow cookie Secure.
     pub secure_cookies: bool,
@@ -169,8 +170,9 @@ impl Authcraft {
             ));
         }
         // v1 documents (OpenSSL) carry no public key to cross-check; v2 ones
-        // are still checked.
-        let key = Ed25519KeyPair::from_pkcs8_maybe_unchecked(&cfg.signing_key_pkcs8)
+        // are still checked. PEM from a bare `openssl genpkey` is normalised.
+        let der = pkcs8_der(&cfg.signing_key_pkcs8)?;
+        let key = Ed25519KeyPair::from_pkcs8_maybe_unchecked(&der)
             .map_err(|_| "authcraft key: not an Ed25519 PKCS#8 key".to_string())?;
         let kid = jwt::public_jwk(&key)["kid"]
             .as_str()
@@ -796,6 +798,38 @@ async fn callback(
     }
 }
 
+/// DER PKCS#8 bytes, or the same key wrapped as PEM (`BEGIN PRIVATE KEY`).
+fn pkcs8_der(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let text = match std::str::from_utf8(bytes) {
+        Ok(s) if s.trim_start().starts_with("-----BEGIN ") => s,
+        _ => return Ok(bytes.to_vec()),
+    };
+    let mut b64 = String::new();
+    let mut in_body = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with("-----BEGIN ") {
+            in_body = true;
+            continue;
+        }
+        if line.starts_with("-----END ") {
+            break;
+        }
+        if in_body {
+            b64.push_str(line);
+        }
+    }
+    if b64.is_empty() {
+        return Err("authcraft key: empty PEM body".into());
+    }
+    // Standard base64 → the unpadded base64url decoder already in jwt.
+    let urlsafe = b64
+        .trim_end_matches('=')
+        .replace('+', "-")
+        .replace('/', "_");
+    crate::jwt::b64url_decode(&urlsafe).ok_or_else(|| "authcraft key: invalid PEM base64".into())
+}
+
 /// Writes a new Ed25519 PKCS#8 key to `path` (mode 0400, must not exist) and
 /// returns the public JWK to register with authcraft.
 pub fn keygen(path: &Path) -> Result<Value, String> {
@@ -849,6 +883,33 @@ mod tests {
         // RFC 8410 §10.3: the matching public key.
         assert_eq!(jwk["x"], "Gb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE");
         assert_eq!(rp.origin(), "https://authcraft.example");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn loads_openssl_pem_keys() {
+        let dir = std::env::temp_dir().join(format!("glossa-oidc-pem-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pem = format!(
+            "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n",
+            RFC8410_V1
+        );
+        let rp = Authcraft::open(
+            AuthcraftConfig {
+                issuer: "https://authcraft.example".into(),
+                client_id: "glossa".into(),
+                redirect_uri: "https://glossa.example/auth/authcraft/callback".into(),
+                signing_key_pkcs8: pem.into_bytes(),
+                secure_cookies: true,
+            },
+            &dir.join("glossa.db"),
+            reqwest::Client::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            rp.public_jwk()["x"],
+            "Gb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
