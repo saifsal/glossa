@@ -49,17 +49,16 @@ the host, Caddy with the shared root installed, and
 ## Architecture
 
 - PDF.js renders in the browser; IndexedDB remembers the last file.
-- `GET /api/define` and `GET /api/translate` proxy dictionary/MyMemory APIs
-  (selected text only; rate-limited; signed-in only, 401 otherwise).
-  Successful answers carry `Cache-Control: private, max-age=86400`; errors are
-  `no-store`.
+- Dictionary and MyMemory translation calls run in the browser (no API keys;
+  CORS-friendly). Answers are cached in `localStorage` for a day.
+- Resend mail and authcraft OIDC stay on the server (secrets / client auth).
 - Static assets and CSS are embedded in the binary. TLS uses system OpenSSL
   (`libssl` / `libcrypto`) via reqwest `native-tls`.
 
 ## Accounts and email
 
-The reader (`/`) and the lookup API need a session; `/healthz`, `/static/*`,
-and the account pages are public. Accounts live in SQLite (`--data-dir`,
+The reader (`/`) and sync APIs need a session; `/healthz`, `/static/*`, and
+the account pages are public. Accounts live in SQLite (`--data-dir`,
 `glossa.db`), with Argon2id passwords via system `libargon2`
 (`src/sys.rs`) and hashed session tokens in an HTTP-only cookie. Building needs
 the `sqlite` and `argon2` headers (Arch: `pacman -S --needed sqlite argon2`;

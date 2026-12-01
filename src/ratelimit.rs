@@ -69,6 +69,7 @@ impl RateLimiter {
 /// An expired window restarts the count. Proved by Kani to admit at most
 /// `limit` requests per window.
 fn window_step(count: u32, expired: bool, limit: u32) -> (u32, bool) {
+    requires!(limit >= 1);
     let count = if expired { 0 } else { count }.saturating_add(1);
     let allowed = count <= limit;
     ensures!(!allowed || count <= limit);

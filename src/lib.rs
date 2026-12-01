@@ -1,8 +1,8 @@
 //! Glossa — Every word, understood.
 //!
 //! A browser PDF reader with define/translate lookups. PDF bytes stay on the
-//! device; only selected text reaches [`lookup`]. The reader and the lookup
-//! API require an account ([`auth`]).
+//! device; dictionary and MyMemory calls run in the browser. The reader
+//! requires an account ([`auth`]).
 
 #[macro_use]
 mod contract;
@@ -25,13 +25,10 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use axum_extra::extract::cookie::CookieJar;
-use ratelimit::RateLimiter;
 use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-pub const LOOKUP_RATE_LIMIT: u32 = 60;
-pub const RATE_WINDOW: Duration = Duration::from_secs(60);
 const MAX_BODY_BYTES: usize = 16 * 1024;
 
 const APP_CSS_PLACEHOLDER: &str = "<!--glossa:app.css-->";
@@ -50,7 +47,8 @@ pub fn content_security_policy(form_origin: Option<&str>) -> HeaderValue {
     HeaderValue::from_str(&format!(
         "default-src 'none'; \
          script-src 'self' 'wasm-unsafe-eval'; \
-         worker-src 'self'; connect-src 'self'; \
+         worker-src 'self'; \
+         connect-src 'self' https://api.dictionaryapi.dev https://api.mymemory.translated.net; \
          style-src 'self' 'sha256-{style_hash}'; \
          img-src 'self' data: blob:; font-src 'self' data:; \
          media-src https://api.dictionaryapi.dev; form-action {form_action}; \
@@ -73,7 +71,6 @@ const SECURITY_HEADERS: [(&str, &str); 5] = [
 #[derive(Clone)]
 pub struct AppState {
     pub http: reqwest::Client,
-    pub lookup: lookup::LookupEndpoints,
     pub auth: AuthDb,
     pub sync: sync::SyncDb,
     /// "Sign in with authcraft", when configured ([`oidc`]).
@@ -99,7 +96,6 @@ impl AppState {
             .build()?;
         Ok(Self {
             http,
-            lookup: lookup::LookupEndpoints::default(),
             auth,
             sync,
             authcraft: None,
@@ -130,7 +126,7 @@ struct ReaderTemplate<'a> {
 }
 
 /// Full router: health, assets, and account pages are public; the reader
-/// and the lookup API need a session.
+/// and account sync APIs need a session.
 ///
 /// ```
 /// use glossa::{app, AppState};
@@ -150,16 +146,10 @@ struct ReaderTemplate<'a> {
 /// # });
 /// ```
 pub fn app(state: AppState) -> Router {
-    let api = lookup::router(state.http.clone(), state.lookup.clone())
-        .layer(middleware::from_fn_with_state(
-            RateLimiter::new(LOOKUP_RATE_LIMIT, RATE_WINDOW),
-            ratelimit::limit,
-        ))
-        .merge(sync::router())
-        .layer(middleware::from_fn_with_state(
-            state.clone(),
-            require_auth_api,
-        ));
+    let api = sync::router().layer(middleware::from_fn_with_state(
+        state.clone(),
+        require_auth_api,
+    ));
     let pages = Router::new()
         .route("/", get(reader))
         .merge(oidc::account_routes())

@@ -6,14 +6,14 @@ import {
   loadLanguagesFromSelect,
   lookup,
   parseSelection,
-} from "./lookup.js?v=0.1.9";
-import { clearFile, loadFile, saveFile, unlockFiles } from "./session.js?v=0.1.9";
-import { fetchPosition, fetchPrefs, hashBytes, pushPosition, pushPrefs } from "./sync.js?v=0.1.9";
+} from "./lookup.js?v=0.2.0";
+import { clearFile, loadFile, saveFile, unlockFiles } from "./session.js?v=0.2.0";
+import { fetchPosition, fetchPrefs, hashBytes, pushPosition, pushPrefs } from "./sync.js?v=0.2.0";
 
 let pdfModule = null;
 
 function loadPdfModule() {
-  if (!pdfModule) pdfModule = import("./pdf-engine.js?v=0.1.9");
+  if (!pdfModule) pdfModule = import("./pdf-engine.js?v=0.2.0");
   return pdfModule;
 }
 

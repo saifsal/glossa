@@ -63,18 +63,12 @@ async fn reader_redirects_to_login_when_signed_out() {
 }
 
 #[tokio::test]
-async fn lookup_api_answers_401_when_signed_out() {
+async fn sync_api_answers_401_when_signed_out() {
     let (state, _) = test_state();
-    let router = app(state);
-    for uri in [
-        "/api/define?q=word",
-        "/api/translate?q=word&from=en&lang=da",
-    ] {
-        let response = router.clone().oneshot(get(uri)).await.unwrap();
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{uri}");
-        assert_eq!(response.headers()["cache-control"], "no-store");
-        assert!(body_string(response).await.contains("signed out"));
-    }
+    let response = app(state).oneshot(get("/api/prefs")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    assert!(body_string(response).await.contains("signed out"));
 }
 
 #[tokio::test]

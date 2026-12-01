@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
 
-pub const ASSET_VERSION: &str = "0.1.9";
+pub const ASSET_VERSION: &str = "0.2.0";
 pub const APP_CSS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/static/app.css"));
 pub const CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 
